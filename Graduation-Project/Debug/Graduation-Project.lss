@@ -23,11 +23,11 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, DEBUGGING
   9 .debug_frame  00000d28  00000000  00000000  0000d9bc  2**2
                   CONTENTS, READONLY, DEBUGGING
- 10 .debug_str    000019bf  00000000  00000000  0000e6e4  2**0
+ 10 .debug_str    00001956  00000000  00000000  0000e6e4  2**0
                   CONTENTS, READONLY, DEBUGGING
- 11 .debug_loc    000032af  00000000  00000000  000100a3  2**0
+ 11 .debug_loc    000032af  00000000  00000000  0001003a  2**0
                   CONTENTS, READONLY, DEBUGGING
- 12 .debug_ranges 00000510  00000000  00000000  00013352  2**0
+ 12 .debug_ranges 00000510  00000000  00000000  000132e9  2**0
                   CONTENTS, READONLY, DEBUGGING
 
 Disassembly of section .text:
@@ -96,23 +96,41 @@ Disassembly of section .text:
       8e:	0c 94 00 00 	jmp	0	; 0x0 <__vectors>
 
 00000092 <Alarm_voidInit>:
+#include "../../HAL/LCD/LCD_interface.h"
+#include "AlarmManager_interface.h"
+
+void Alarm_voidInit(void)
+{
+    WDT_voidDisable();
       92:	0e 94 05 0d 	call	0x1a0a	; 0x1a0a <WDT_voidDisable>
       96:	08 95       	ret
 
 00000098 <Alarm_voidTrigger>:
+}
+
+void Alarm_voidTrigger(void)
+{
+    LCD_voidClear();
       98:	0e 94 27 09 	call	0x124e	; 0x124e <LCD_voidClear>
+    LCD_voidGoToSpecificPosition(LCD_LINE_ONE, 0);
       9c:	60 e0       	ldi	r22, 0x00	; 0
       9e:	81 e0       	ldi	r24, 0x01	; 1
       a0:	0e 94 31 09 	call	0x1262	; 0x1262 <LCD_voidGoToSpecificPosition>
+    LCD_voidDisplayString((u8*)"ALARM SYSTEM");
       a4:	8a e7       	ldi	r24, 0x7A	; 122
       a6:	90 e0       	ldi	r25, 0x00	; 0
       a8:	0e 94 8d 08 	call	0x111a	; 0x111a <LCD_voidDisplayString>
+    LCD_voidGoToSpecificPosition(LCD_LINE_TWO, 0);
       ac:	60 e0       	ldi	r22, 0x00	; 0
       ae:	82 e0       	ldi	r24, 0x02	; 2
       b0:	0e 94 31 09 	call	0x1262	; 0x1262 <LCD_voidGoToSpecificPosition>
+    LCD_voidDisplayString((u8*)"TRIGGERED!");
       b4:	87 e8       	ldi	r24, 0x87	; 135
       b6:	90 e0       	ldi	r25, 0x00	; 0
       b8:	0e 94 8d 08 	call	0x111a	; 0x111a <LCD_voidDisplayString>
+
+    /* Enable WDT to reset the system after 2 seconds causing a reboot */
+    WDT_voidEnable(WDT_TIMEOUT_2S);
       bc:	87 e0       	ldi	r24, 0x07	; 7
       be:	0e 94 fa 0c 	call	0x19f4	; 0x19f4 <WDT_voidEnable>
       c2:	ff cf       	rjmp	.-2      	; 0xc2 <Alarm_voidTrigger+0x2a>
@@ -1565,28 +1583,47 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      bec:	08 95       	ret
 
 00000bee <Temp_voidInit>:
+#define TEMP_THRESHOLD_ON  28
+#define TEMP_THRESHOLD_OFF 21
+
+void Temp_voidInit(void)
+{
+    ADC_voidInit(ADC_REFERENCE_AVCC);
      bee:	81 e0       	ldi	r24, 0x01	; 1
      bf0:	0e 94 a9 09 	call	0x1352	; 0x1352 <ADC_voidInit>
      bf4:	08 95       	ret
 
 00000bf6 <Temp_u16GetCurrentTemp>:
+}
+
+u16 Temp_u16GetCurrentTemp(void)
+{
      bf6:	cf 93       	push	r28
      bf8:	df 93       	push	r29
      bfa:	00 d0       	rcall	.+0      	; 0xbfc <Temp_u16GetCurrentTemp+0x6>
      bfc:	cd b7       	in	r28, 0x3d	; 61
      bfe:	de b7       	in	r29, 0x3e	; 62
+    u16 analogVal = 0;
      c00:	1a 82       	std	Y+2, r1	; 0x02
      c02:	19 82       	std	Y+1, r1	; 0x01
+    ADC_voidGetDigitalValue(ADC_CHANNEL_0, &analogVal); // Ch0 for LM35
      c04:	be 01       	movw	r22, r28
      c06:	6f 5f       	subi	r22, 0xFF	; 255
      c08:	7f 4f       	sbci	r23, 0xFF	; 255
      c0a:	80 e0       	ldi	r24, 0x00	; 0
      c0c:	0e 94 b6 09 	call	0x136c	; 0x136c <ADC_voidGetDigitalValue>
+       LM35 Scale = 10 mV/C
+       Temp = (Analog * 5000 / 1024) / 10
+            = (Analog * 500) / 1024
+    */
+    
+    u32 tempCalc = (u32)analogVal * 500;
      c10:	29 81       	ldd	r18, Y+1	; 0x01
      c12:	3a 81       	ldd	r19, Y+2	; 0x02
      c14:	a4 ef       	ldi	r26, 0xF4	; 244
      c16:	b1 e0       	ldi	r27, 0x01	; 1
      c18:	0e 94 9a 11 	call	0x2334	; 0x2334 <__umulhisi3>
+    u16 temp = tempCalc / 1024;
      c1c:	dc 01       	movw	r26, r24
      c1e:	cb 01       	movw	r24, r22
      c20:	07 2e       	mov	r0, r23
@@ -1598,6 +1635,8 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      c2c:	7a 95       	dec	r23
      c2e:	d1 f7       	brne	.-12     	; 0xc24 <Temp_u16GetCurrentTemp+0x2e>
      c30:	70 2d       	mov	r23, r0
+    return temp;
+}
      c32:	0f 90       	pop	r0
      c34:	0f 90       	pop	r0
      c36:	df 91       	pop	r29
@@ -1605,46 +1644,73 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      c3a:	08 95       	ret
 
 00000c3c <Temp_voidManage>:
+
+void Temp_voidManage(void)
+{
+    u16 temp = Temp_u16GetCurrentTemp();
      c3c:	0e 94 fb 05 	call	0xbf6	; 0xbf6 <Temp_u16GetCurrentTemp>
+    if(temp > TEMP_THRESHOLD_ON)
      c40:	8d 31       	cpi	r24, 0x1D	; 29
      c42:	91 05       	cpc	r25, r1
      c44:	20 f0       	brcs	.+8      	; 0xc4e <Temp_voidManage+0x12>
+    {
+        Device_voidSetAC(AC_ON);
      c46:	81 e0       	ldi	r24, 0x01	; 1
      c48:	0e 94 de 03 	call	0x7bc	; 0x7bc <Device_voidSetAC>
      c4c:	08 95       	ret
+    }
+    else if(temp < TEMP_THRESHOLD_OFF)
      c4e:	45 97       	sbiw	r24, 0x15	; 21
      c50:	18 f4       	brcc	.+6      	; 0xc58 <Temp_voidManage+0x1c>
+    {
+        Device_voidSetAC(AC_OFF);
      c52:	80 e0       	ldi	r24, 0x00	; 0
      c54:	0e 94 de 03 	call	0x7bc	; 0x7bc <Device_voidSetAC>
      c58:	08 95       	ret
 
 00000c5a <DCM_voidInit>:
+
+#include "TMR0PWM_interface.h"
+
+void DCM_voidInit(u8 copy_u8ChannelID)
+{
+	 switch(copy_u8ChannelID)
      c5a:	88 23       	and	r24, r24
      c5c:	19 f0       	breq	.+6      	; 0xc64 <DCM_voidInit+0xa>
      c5e:	81 30       	cpi	r24, 0x01	; 1
      c60:	89 f0       	breq	.+34     	; 0xc84 <DCM_voidInit+0x2a>
      c62:	08 95       	ret
+	 {
+		 case DCM_CHANNEL_A:
+			DIO_voidSetPinDirection(DCM_IN1_PORT, DCM_IN1_PIN, DIO_PIN_OUTPUT);
      c64:	41 e0       	ldi	r20, 0x01	; 1
      c66:	63 e0       	ldi	r22, 0x03	; 3
      c68:	82 e0       	ldi	r24, 0x02	; 2
      c6a:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+			DIO_voidSetPinDirection(DCM_IN2_PORT, DCM_IN2_PIN, DIO_PIN_OUTPUT);
      c6e:	41 e0       	ldi	r20, 0x01	; 1
      c70:	64 e0       	ldi	r22, 0x04	; 4
      c72:	82 e0       	ldi	r24, 0x02	; 2
      c74:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+			DIO_voidSetPinDirection(DCM_ENA_PORT, DCM_ENA_PIN, DIO_PIN_OUTPUT);
      c78:	41 e0       	ldi	r20, 0x01	; 1
      c7a:	65 e0       	ldi	r22, 0x05	; 5
      c7c:	82 e0       	ldi	r24, 0x02	; 2
      c7e:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+		 break;
      c82:	08 95       	ret
+		 case DCM_CHANNEL_B:
+			DIO_voidSetPinDirection(DCM_IN3_PORT, DCM_IN3_PIN, DIO_PIN_OUTPUT);
      c84:	41 e0       	ldi	r20, 0x01	; 1
      c86:	65 e0       	ldi	r22, 0x05	; 5
      c88:	82 e0       	ldi	r24, 0x02	; 2
      c8a:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+			DIO_voidSetPinDirection(DCM_IN4_PORT, DCM_IN4_PIN, DIO_PIN_OUTPUT);
      c8e:	41 e0       	ldi	r20, 0x01	; 1
      c90:	66 e0       	ldi	r22, 0x06	; 6
      c92:	82 e0       	ldi	r24, 0x02	; 2
      c94:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+			DIO_voidSetPinDirection(DCM_ENB_PORT, DCM_ENB_PIN, DIO_PIN_OUTPUT);
      c98:	41 e0       	ldi	r20, 0x01	; 1
      c9a:	64 e0       	ldi	r22, 0x04	; 4
      c9c:	83 e0       	ldi	r24, 0x03	; 3
@@ -1652,58 +1718,91 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      ca2:	08 95       	ret
 
 00000ca4 <DCM_voidOn>:
+		 break;
+	 }
+}
+void DCM_voidOn(u8 copy_u8Direction, u8 copy_u8ChannelID)
+{
+	 switch(copy_u8ChannelID)
      ca4:	66 23       	and	r22, r22
      ca6:	19 f0       	breq	.+6      	; 0xcae <DCM_voidOn+0xa>
      ca8:	61 30       	cpi	r22, 0x01	; 1
      caa:	01 f1       	breq	.+64     	; 0xcec <DCM_voidOn+0x48>
      cac:	08 95       	ret
+	 {
+		case DCM_CHANNEL_A: 
+			if (copy_u8Direction == DCM_CW)
      cae:	81 11       	cpse	r24, r1
      cb0:	0b c0       	rjmp	.+22     	; 0xcc8 <DCM_voidOn+0x24>
+			{
+				DIO_voidSetPinValue(DCM_IN1_PORT, DCM_IN1_PIN, DIO_PIN_HIGH);
      cb2:	41 e0       	ldi	r20, 0x01	; 1
      cb4:	63 e0       	ldi	r22, 0x03	; 3
      cb6:	82 e0       	ldi	r24, 0x02	; 2
      cb8:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				DIO_voidSetPinValue(DCM_IN2_PORT, DCM_IN2_PIN, DIO_PIN_LOW);
      cbc:	40 e0       	ldi	r20, 0x00	; 0
      cbe:	64 e0       	ldi	r22, 0x04	; 4
      cc0:	82 e0       	ldi	r24, 0x02	; 2
      cc2:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
      cc6:	0c c0       	rjmp	.+24     	; 0xce0 <DCM_voidOn+0x3c>
+			}
+			else if (copy_u8Direction == DCM_CCW)
      cc8:	81 30       	cpi	r24, 0x01	; 1
      cca:	51 f4       	brne	.+20     	; 0xce0 <DCM_voidOn+0x3c>
+			{
+				DIO_voidSetPinValue(DCM_IN1_PORT, DCM_IN1_PIN, DIO_PIN_LOW);
      ccc:	40 e0       	ldi	r20, 0x00	; 0
      cce:	63 e0       	ldi	r22, 0x03	; 3
      cd0:	82 e0       	ldi	r24, 0x02	; 2
      cd2:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				DIO_voidSetPinValue(DCM_IN2_PORT, DCM_IN2_PIN, DIO_PIN_HIGH);
      cd6:	41 e0       	ldi	r20, 0x01	; 1
      cd8:	64 e0       	ldi	r22, 0x04	; 4
      cda:	82 e0       	ldi	r24, 0x02	; 2
      cdc:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			}
+			DIO_voidSetPinValue(DCM_ENA_PORT, DCM_ENA_PIN, DIO_PIN_HIGH);
      ce0:	41 e0       	ldi	r20, 0x01	; 1
      ce2:	65 e0       	ldi	r22, 0x05	; 5
      ce4:	82 e0       	ldi	r24, 0x02	; 2
      ce6:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			break;
      cea:	08 95       	ret
+			
+		case DCM_CHANNEL_B:
+			if (copy_u8Direction == DCM_CW)
      cec:	81 11       	cpse	r24, r1
      cee:	0b c0       	rjmp	.+22     	; 0xd06 <DCM_voidOn+0x62>
+			{
+				DIO_voidSetPinValue(DCM_IN3_PORT, DCM_IN3_PIN, DIO_PIN_HIGH);
      cf0:	41 e0       	ldi	r20, 0x01	; 1
      cf2:	65 e0       	ldi	r22, 0x05	; 5
      cf4:	82 e0       	ldi	r24, 0x02	; 2
      cf6:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				DIO_voidSetPinValue(DCM_IN4_PORT, DCM_IN4_PIN, DIO_PIN_LOW);
      cfa:	40 e0       	ldi	r20, 0x00	; 0
      cfc:	66 e0       	ldi	r22, 0x06	; 6
      cfe:	82 e0       	ldi	r24, 0x02	; 2
      d00:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
      d04:	0c c0       	rjmp	.+24     	; 0xd1e <DCM_voidOn+0x7a>
+			}
+			else if (copy_u8Direction == DCM_CCW)
      d06:	81 30       	cpi	r24, 0x01	; 1
      d08:	51 f4       	brne	.+20     	; 0xd1e <DCM_voidOn+0x7a>
+			{
+				DIO_voidSetPinValue(DCM_IN3_PORT, DCM_IN3_PIN, DIO_PIN_LOW);
      d0a:	40 e0       	ldi	r20, 0x00	; 0
      d0c:	65 e0       	ldi	r22, 0x05	; 5
      d0e:	82 e0       	ldi	r24, 0x02	; 2
      d10:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				DIO_voidSetPinValue(DCM_IN4_PORT, DCM_IN4_PIN, DIO_PIN_HIGH);
      d14:	41 e0       	ldi	r20, 0x01	; 1
      d16:	66 e0       	ldi	r22, 0x06	; 6
      d18:	82 e0       	ldi	r24, 0x02	; 2
      d1a:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			}
+			DIO_voidSetPinValue(DCM_ENB_PORT, DCM_ENB_PIN, DIO_PIN_HIGH);
      d1e:	41 e0       	ldi	r20, 0x01	; 1
      d20:	64 e0       	ldi	r22, 0x04	; 4
      d22:	83 e0       	ldi	r24, 0x03	; 3
@@ -1711,32 +1810,53 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      d28:	08 95       	ret
 
 00000d2a <DCM_voidOff>:
+			break;			
+	 }
+}
+void DCM_voidOff(u8 copy_u8ChannelID)
+{
+	 switch(copy_u8ChannelID)
      d2a:	88 23       	and	r24, r24
      d2c:	19 f0       	breq	.+6      	; 0xd34 <DCM_voidOff+0xa>
      d2e:	81 30       	cpi	r24, 0x01	; 1
      d30:	89 f0       	breq	.+34     	; 0xd54 <DCM_voidOff+0x2a>
      d32:	08 95       	ret
+	 {
+		 case DCM_CHANNEL_A:
+			 // Clear direction pins first
+			 DIO_voidSetPinValue(DCM_IN1_PORT, DCM_IN1_PIN, DIO_PIN_LOW);
      d34:	40 e0       	ldi	r20, 0x00	; 0
      d36:	63 e0       	ldi	r22, 0x03	; 3
      d38:	82 e0       	ldi	r24, 0x02	; 2
      d3a:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			 DIO_voidSetPinValue(DCM_IN2_PORT, DCM_IN2_PIN, DIO_PIN_LOW);
      d3e:	40 e0       	ldi	r20, 0x00	; 0
      d40:	64 e0       	ldi	r22, 0x04	; 4
      d42:	82 e0       	ldi	r24, 0x02	; 2
      d44:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			 // Then disable the motor
+			 DIO_voidSetPinValue(DCM_ENA_PORT, DCM_ENA_PIN, DIO_PIN_LOW);
      d48:	40 e0       	ldi	r20, 0x00	; 0
      d4a:	65 e0       	ldi	r22, 0x05	; 5
      d4c:	82 e0       	ldi	r24, 0x02	; 2
      d4e:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			break;
      d52:	08 95       	ret
+		 
+		 case DCM_CHANNEL_B:
+			 // Clear direction pins first
+			 DIO_voidSetPinValue(DCM_IN3_PORT, DCM_IN3_PIN, DIO_PIN_LOW);
      d54:	40 e0       	ldi	r20, 0x00	; 0
      d56:	65 e0       	ldi	r22, 0x05	; 5
      d58:	82 e0       	ldi	r24, 0x02	; 2
      d5a:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			 DIO_voidSetPinValue(DCM_IN4_PORT, DCM_IN4_PIN, DIO_PIN_LOW);
      d5e:	40 e0       	ldi	r20, 0x00	; 0
      d60:	66 e0       	ldi	r22, 0x06	; 6
      d62:	82 e0       	ldi	r24, 0x02	; 2
      d64:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			 // Then disable the motor
+			 DIO_voidSetPinValue(DCM_ENB_PORT, DCM_ENB_PIN, DIO_PIN_LOW);
      d68:	40 e0       	ldi	r20, 0x00	; 0
      d6a:	64 e0       	ldi	r22, 0x04	; 4
      d6c:	83 e0       	ldi	r24, 0x03	; 3
@@ -1744,38 +1864,55 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      d72:	08 95       	ret
 
 00000d74 <KPD_voidInit>:
+u8 local_au8KeypadValues[NUMBER_OF_ROWS][NUMBER_OF_COLUMNS] = KPD_KEYS;
+
+void KPD_voidInit(void)
+{
+	// set columns pins
+	DIO_voidSetPinDirection(KPD_COLUMN_ZERO_PORT, DIO_PIN2, DIO_PIN_OUTPUT);
      d74:	41 e0       	ldi	r20, 0x01	; 1
      d76:	62 e0       	ldi	r22, 0x02	; 2
      d78:	83 e0       	ldi	r24, 0x03	; 3
      d7a:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	DIO_voidSetPinDirection(KPD_COLUMN_ONE_PORT, DIO_PIN3, DIO_PIN_OUTPUT);
      d7e:	41 e0       	ldi	r20, 0x01	; 1
      d80:	63 e0       	ldi	r22, 0x03	; 3
      d82:	83 e0       	ldi	r24, 0x03	; 3
      d84:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	DIO_voidSetPinDirection(KPD_COLUMN_TWO_PORT, DIO_PIN7, DIO_PIN_OUTPUT);
      d88:	41 e0       	ldi	r20, 0x01	; 1
      d8a:	67 e0       	ldi	r22, 0x07	; 7
      d8c:	83 e0       	ldi	r24, 0x03	; 3
      d8e:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+
+	// set rows pins
+	DIO_voidSetPinDirection(KPD_ROW_ZERO_PORT, DIO_PIN1, DIO_PIN_INPUT);
      d92:	40 e0       	ldi	r20, 0x00	; 0
      d94:	61 e0       	ldi	r22, 0x01	; 1
      d96:	80 e0       	ldi	r24, 0x00	; 0
      d98:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	DIO_voidSetPinDirection(KPD_ROW_ONE_PORT, DIO_PIN2, DIO_PIN_INPUT);
      d9c:	40 e0       	ldi	r20, 0x00	; 0
      d9e:	62 e0       	ldi	r22, 0x02	; 2
      da0:	80 e0       	ldi	r24, 0x00	; 0
      da2:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	DIO_voidSetPinDirection(KPD_ROW_TWO_PORT, DIO_PIN3, DIO_PIN_INPUT);
      da6:	40 e0       	ldi	r20, 0x00	; 0
      da8:	63 e0       	ldi	r22, 0x03	; 3
      daa:	80 e0       	ldi	r24, 0x00	; 0
      dac:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	// active rows internal pull up resistance
+	DIO_voidSetPinValue(KPD_ROW_ZERO_PORT, DIO_PIN1, DIO_PIN_HIGH);
      db0:	41 e0       	ldi	r20, 0x01	; 1
      db2:	61 e0       	ldi	r22, 0x01	; 1
      db4:	80 e0       	ldi	r24, 0x00	; 0
      db6:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+	DIO_voidSetPinValue(KPD_ROW_ONE_PORT, DIO_PIN2, DIO_PIN_HIGH);
      dba:	41 e0       	ldi	r20, 0x01	; 1
      dbc:	62 e0       	ldi	r22, 0x02	; 2
      dbe:	80 e0       	ldi	r24, 0x00	; 0
      dc0:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+	DIO_voidSetPinValue(KPD_ROW_TWO_PORT, DIO_PIN3, DIO_PIN_HIGH);
      dc4:	41 e0       	ldi	r20, 0x01	; 1
      dc6:	63 e0       	ldi	r22, 0x03	; 3
      dc8:	80 e0       	ldi	r24, 0x00	; 0
@@ -1783,6 +1920,10 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      dce:	08 95       	ret
 
 00000dd0 <KPD_voidGetValue>:
+}
+
+void KPD_voidGetValue(u8 *pu8PressedValue)
+{
      dd0:	ef 92       	push	r14
      dd2:	ff 92       	push	r15
      dd4:	0f 93       	push	r16
@@ -1792,77 +1933,127 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      ddc:	1f 92       	push	r1
      dde:	cd b7       	in	r28, 0x3d	; 61
      de0:	de b7       	in	r29, 0x3e	; 62
+	if (pu8PressedValue != NULL)
      de2:	00 97       	sbiw	r24, 0x00	; 0
      de4:	09 f4       	brne	.+2      	; 0xde8 <KPD_voidGetValue+0x18>
      de6:	90 c0       	rjmp	.+288    	; 0xf08 <KPD_voidGetValue+0x138>
      de8:	7c 01       	movw	r14, r24
+	{
+		*pu8PressedValue = KPD_NOT_PRESSED;
      dea:	8f ef       	ldi	r24, 0xFF	; 255
      dec:	f7 01       	movw	r30, r14
      dee:	80 83       	st	Z, r24
+		u8 local_u8ColumnsCounter;
+		for (local_u8ColumnsCounter = 0; local_u8ColumnsCounter < NUMBER_OF_COLUMNS; local_u8ColumnsCounter++)
      df0:	10 e0       	ldi	r17, 0x00	; 0
      df2:	87 c0       	rjmp	.+270    	; 0xf02 <KPD_voidGetValue+0x132>
+		{
+			DIO_voidSetPinValue(KPD_COLUMN_ZERO_PORT, KPD_COLUMN_ZERO_PIN, DIO_PIN_HIGH);
      df4:	41 e0       	ldi	r20, 0x01	; 1
      df6:	62 e0       	ldi	r22, 0x02	; 2
      df8:	83 e0       	ldi	r24, 0x03	; 3
      dfa:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			DIO_voidSetPinValue(KPD_COLUMN_ONE_PORT, KPD_COLUMN_ONE_PIN, DIO_PIN_HIGH);
      dfe:	41 e0       	ldi	r20, 0x01	; 1
      e00:	63 e0       	ldi	r22, 0x03	; 3
      e02:	83 e0       	ldi	r24, 0x03	; 3
      e04:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+			DIO_voidSetPinValue(KPD_COLUMN_TWO_PORT, KPD_COLUMN_TWO_PIN, DIO_PIN_HIGH);
      e08:	41 e0       	ldi	r20, 0x01	; 1
      e0a:	67 e0       	ldi	r22, 0x07	; 7
      e0c:	83 e0       	ldi	r24, 0x03	; 3
      e0e:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+
+			switch (local_u8ColumnsCounter)
      e12:	11 30       	cpi	r17, 0x01	; 1
      e14:	51 f0       	breq	.+20     	; 0xe2a <KPD_voidGetValue+0x5a>
      e16:	18 f0       	brcs	.+6      	; 0xe1e <KPD_voidGetValue+0x4e>
      e18:	12 30       	cpi	r17, 0x02	; 2
      e1a:	71 f0       	breq	.+28     	; 0xe38 <KPD_voidGetValue+0x68>
      e1c:	0b c0       	rjmp	.+22     	; 0xe34 <KPD_voidGetValue+0x64>
+			{
+			case 0:
+				DIO_voidSetPinValue(KPD_COLUMN_ZERO_PORT, KPD_COLUMN_ZERO_PIN, DIO_PIN_LOW);
      e1e:	40 e0       	ldi	r20, 0x00	; 0
      e20:	62 e0       	ldi	r22, 0x02	; 2
      e22:	83 e0       	ldi	r24, 0x03	; 3
      e24:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				break;
      e28:	05 c0       	rjmp	.+10     	; 0xe34 <KPD_voidGetValue+0x64>
+			case 1:
+				DIO_voidSetPinValue(KPD_COLUMN_ONE_PORT, KPD_COLUMN_ONE_PIN, DIO_PIN_LOW);
      e2a:	40 e0       	ldi	r20, 0x00	; 0
      e2c:	63 e0       	ldi	r22, 0x03	; 3
      e2e:	83 e0       	ldi	r24, 0x03	; 3
      e30:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+	DIO_voidSetPinValue(KPD_ROW_ONE_PORT, DIO_PIN2, DIO_PIN_HIGH);
+	DIO_voidSetPinValue(KPD_ROW_TWO_PORT, DIO_PIN3, DIO_PIN_HIGH);
+}
+
+void KPD_voidGetValue(u8 *pu8PressedValue)
+{
      e34:	00 e0       	ldi	r16, 0x00	; 0
      e36:	61 c0       	rjmp	.+194    	; 0xefa <KPD_voidGetValue+0x12a>
+				break;
+			case 1:
+				DIO_voidSetPinValue(KPD_COLUMN_ONE_PORT, KPD_COLUMN_ONE_PIN, DIO_PIN_LOW);
+				break;
+			case 2:
+				DIO_voidSetPinValue(KPD_COLUMN_TWO_PORT, KPD_COLUMN_TWO_PIN, DIO_PIN_LOW);
      e38:	40 e0       	ldi	r20, 0x00	; 0
      e3a:	67 e0       	ldi	r22, 0x07	; 7
      e3c:	83 e0       	ldi	r24, 0x03	; 3
      e3e:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+				break;
      e42:	f8 cf       	rjmp	.-16     	; 0xe34 <KPD_voidGetValue+0x64>
+			}
+
+			u8 local_u8RowsCounter;
+			for (local_u8RowsCounter = 0; local_u8RowsCounter < NUMBER_OF_ROWS; local_u8RowsCounter++)
+			{
+				u8 local_u8RowPinValue = 1;
      e44:	81 e0       	ldi	r24, 0x01	; 1
      e46:	89 83       	std	Y+1, r24	; 0x01
+				switch (local_u8RowsCounter)
      e48:	01 30       	cpi	r16, 0x01	; 1
      e4a:	61 f0       	breq	.+24     	; 0xe64 <KPD_voidGetValue+0x94>
      e4c:	18 f0       	brcs	.+6      	; 0xe54 <KPD_voidGetValue+0x84>
      e4e:	02 30       	cpi	r16, 0x02	; 2
      e50:	89 f0       	breq	.+34     	; 0xe74 <KPD_voidGetValue+0xa4>
      e52:	17 c0       	rjmp	.+46     	; 0xe82 <KPD_voidGetValue+0xb2>
+				{
+				case 0:
+					DIO_voidGetPinValue(KPD_ROW_ZERO_PORT, KPD_ROW_ZERO_PIN, &local_u8RowPinValue);
      e54:	ae 01       	movw	r20, r28
      e56:	4f 5f       	subi	r20, 0xFF	; 255
      e58:	5f 4f       	sbci	r21, 0xFF	; 255
      e5a:	61 e0       	ldi	r22, 0x01	; 1
      e5c:	80 e0       	ldi	r24, 0x00	; 0
      e5e:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
+					break;
      e62:	0f c0       	rjmp	.+30     	; 0xe82 <KPD_voidGetValue+0xb2>
+				case 1:
+					DIO_voidGetPinValue(KPD_ROW_ONE_PORT, KPD_ROW_ONE_PIN, &local_u8RowPinValue);
      e64:	ae 01       	movw	r20, r28
      e66:	4f 5f       	subi	r20, 0xFF	; 255
      e68:	5f 4f       	sbci	r21, 0xFF	; 255
      e6a:	62 e0       	ldi	r22, 0x02	; 2
      e6c:	80 e0       	ldi	r24, 0x00	; 0
      e6e:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
+					break;
      e72:	07 c0       	rjmp	.+14     	; 0xe82 <KPD_voidGetValue+0xb2>
+				case 2:
+					DIO_voidGetPinValue(KPD_ROW_TWO_PORT, KPD_ROW_TWO_PIN, &local_u8RowPinValue);
      e74:	ae 01       	movw	r20, r28
      e76:	4f 5f       	subi	r20, 0xFF	; 255
      e78:	5f 4f       	sbci	r21, 0xFF	; 255
      e7a:	63 e0       	ldi	r22, 0x03	; 3
      e7c:	80 e0       	ldi	r24, 0x00	; 0
      e7e:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
+					break;
+				}
+
+				if (local_u8RowPinValue == 0)
      e82:	89 81       	ldd	r24, Y+1	; 0x01
      e84:	81 11       	cpse	r24, r1
      e86:	38 c0       	rjmp	.+112    	; 0xef8 <KPD_voidGetValue+0x128>
@@ -1881,12 +2072,17 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      e94:	e1 f7       	brne	.-8      	; 0xe8e <KPD_voidGetValue+0xbe>
      e96:	00 c0       	rjmp	.+0      	; 0xe98 <KPD_voidGetValue+0xc8>
      e98:	00 00       	nop
+				{
+					_delay_ms(30); // Debounce
+					switch (local_u8RowsCounter)
      e9a:	01 30       	cpi	r16, 0x01	; 1
      e9c:	61 f0       	breq	.+24     	; 0xeb6 <KPD_voidGetValue+0xe6>
      e9e:	18 f0       	brcs	.+6      	; 0xea6 <KPD_voidGetValue+0xd6>
      ea0:	02 30       	cpi	r16, 0x02	; 2
      ea2:	89 f0       	breq	.+34     	; 0xec6 <KPD_voidGetValue+0xf6>
      ea4:	17 c0       	rjmp	.+46     	; 0xed4 <KPD_voidGetValue+0x104>
+					{
+						case 0: DIO_voidGetPinValue(KPD_ROW_ZERO_PORT, KPD_ROW_ZERO_PIN, &local_u8RowPinValue); break;
      ea6:	ae 01       	movw	r20, r28
      ea8:	4f 5f       	subi	r20, 0xFF	; 255
      eaa:	5f 4f       	sbci	r21, 0xFF	; 255
@@ -1894,6 +2090,7 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      eae:	80 e0       	ldi	r24, 0x00	; 0
      eb0:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
      eb4:	0f c0       	rjmp	.+30     	; 0xed4 <KPD_voidGetValue+0x104>
+						case 1: DIO_voidGetPinValue(KPD_ROW_ONE_PORT, KPD_ROW_ONE_PIN, &local_u8RowPinValue); break;
      eb6:	ae 01       	movw	r20, r28
      eb8:	4f 5f       	subi	r20, 0xFF	; 255
      eba:	5f 4f       	sbci	r21, 0xFF	; 255
@@ -1901,15 +2098,21 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      ebe:	80 e0       	ldi	r24, 0x00	; 0
      ec0:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
      ec4:	07 c0       	rjmp	.+14     	; 0xed4 <KPD_voidGetValue+0x104>
+						case 2: DIO_voidGetPinValue(KPD_ROW_TWO_PORT, KPD_ROW_TWO_PIN, &local_u8RowPinValue); break;
      ec6:	ae 01       	movw	r20, r28
      ec8:	4f 5f       	subi	r20, 0xFF	; 255
      eca:	5f 4f       	sbci	r21, 0xFF	; 255
      ecc:	63 e0       	ldi	r22, 0x03	; 3
      ece:	80 e0       	ldi	r24, 0x00	; 0
      ed0:	0e 94 af 0a 	call	0x155e	; 0x155e <DIO_voidGetPinValue>
+					}
+					
+					if(local_u8RowPinValue == 0)
      ed4:	89 81       	ldd	r24, Y+1	; 0x01
      ed6:	81 11       	cpse	r24, r1
      ed8:	0f c0       	rjmp	.+30     	; 0xef8 <KPD_voidGetValue+0x128>
+					{
+						*pu8PressedValue = local_au8KeypadValues[local_u8RowsCounter][local_u8ColumnsCounter];
      eda:	20 2f       	mov	r18, r16
      edc:	30 e0       	ldi	r19, 0x00	; 0
      ede:	f9 01       	movw	r30, r18
@@ -1925,14 +2128,32 @@ u8 Login_u8CheckID(u8 copy_u8ID)
      ef2:	f7 01       	movw	r30, r14
      ef4:	80 83       	st	Z, r24
      ef6:	08 c0       	rjmp	.+16     	; 0xf08 <KPD_voidGetValue+0x138>
+				DIO_voidSetPinValue(KPD_COLUMN_TWO_PORT, KPD_COLUMN_TWO_PIN, DIO_PIN_LOW);
+				break;
+			}
+
+			u8 local_u8RowsCounter;
+			for (local_u8RowsCounter = 0; local_u8RowsCounter < NUMBER_OF_ROWS; local_u8RowsCounter++)
      ef8:	0f 5f       	subi	r16, 0xFF	; 255
      efa:	03 30       	cpi	r16, 0x03	; 3
      efc:	08 f4       	brcc	.+2      	; 0xf00 <KPD_voidGetValue+0x130>
      efe:	a2 cf       	rjmp	.-188    	; 0xe44 <KPD_voidGetValue+0x74>
+{
+	if (pu8PressedValue != NULL)
+	{
+		*pu8PressedValue = KPD_NOT_PRESSED;
+		u8 local_u8ColumnsCounter;
+		for (local_u8ColumnsCounter = 0; local_u8ColumnsCounter < NUMBER_OF_COLUMNS; local_u8ColumnsCounter++)
      f00:	1f 5f       	subi	r17, 0xFF	; 255
      f02:	13 30       	cpi	r17, 0x03	; 3
      f04:	08 f4       	brcc	.+2      	; 0xf08 <KPD_voidGetValue+0x138>
      f06:	76 cf       	rjmp	.-276    	; 0xdf4 <KPD_voidGetValue+0x24>
+	}
+	else
+	{
+		// return error state
+	}
+}
      f08:	0f 90       	pop	r0
      f0a:	df 91       	pop	r29
      f0c:	cf 91       	pop	r28
@@ -2337,15 +2558,27 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1260:	08 95       	ret
 
 00001262 <LCD_voidGoToSpecificPosition>:
+}
+
+void LCD_voidGoToSpecificPosition(u8 copy_u8LineNumber, u8 copy_u8Position)
+{
+
+	switch (copy_u8LineNumber)
     1262:	81 30       	cpi	r24, 0x01	; 1
     1264:	19 f0       	breq	.+6      	; 0x126c <LCD_voidGoToSpecificPosition+0xa>
     1266:	82 30       	cpi	r24, 0x02	; 2
     1268:	31 f0       	breq	.+12     	; 0x1276 <LCD_voidGoToSpecificPosition+0x14>
     126a:	09 c0       	rjmp	.+18     	; 0x127e <LCD_voidGoToSpecificPosition+0x1c>
+	{
+		case LCD_LINE_ONE:
+			LCD_voidSendCommand(0x80+copy_u8Position);
     126c:	80 e8       	ldi	r24, 0x80	; 128
     126e:	86 0f       	add	r24, r22
     1270:	0e 94 9d 07 	call	0xf3a	; 0xf3a <LCD_voidSendCommand>
+			break;
     1274:	04 c0       	rjmp	.+8      	; 0x127e <LCD_voidGoToSpecificPosition+0x1c>
+		case LCD_LINE_TWO:
+			LCD_voidSendCommand(0xc0+copy_u8Position);
     1276:	80 ec       	ldi	r24, 0xC0	; 192
     1278:	86 0f       	add	r24, r22
     127a:	0e 94 9d 07 	call	0xf3a	; 0xf3a <LCD_voidSendCommand>
@@ -2358,43 +2591,83 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     128a:	08 95       	ret
 
 0000128c <LED_voidInit>:
+
+
+
+void LED_voidInit(u8 copy_u8LedPort, u8 copy_u8LedPin)
+{
+	DIO_voidSetPinDirection(copy_u8LedPort, copy_u8LedPin, DIO_PIN_OUTPUT);
     128c:	41 e0       	ldi	r20, 0x01	; 1
     128e:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
     1292:	08 95       	ret
 
 00001294 <LED_voidOn>:
+}
+
+void LED_voidOn(u8 copy_u8LedPort, u8 copy_u8LedPin, u8 copy_u8LedConnectionType)
+{
+	switch(copy_u8LedConnectionType)
     1294:	44 23       	and	r20, r20
     1296:	19 f0       	breq	.+6      	; 0x129e <LED_voidOn+0xa>
     1298:	41 30       	cpi	r20, 0x01	; 1
     129a:	29 f0       	breq	.+10     	; 0x12a6 <LED_voidOn+0x12>
     129c:	08 95       	ret
+	{
+		case LED_FORWARD_CONNECTION:
+		DIO_voidSetPinValue(copy_u8LedPort, copy_u8LedPin, DIO_PIN_HIGH);
     129e:	41 e0       	ldi	r20, 0x01	; 1
     12a0:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+		break;
     12a4:	08 95       	ret
+		
+		case LED_REVERSE_CONNECTION:
+		DIO_voidSetPinValue(copy_u8LedPort, copy_u8LedPin, DIO_PIN_LOW);
     12a6:	40 e0       	ldi	r20, 0x00	; 0
     12a8:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
     12ac:	08 95       	ret
 
 000012ae <LED_voidOff>:
+	}
+}
+
+void LED_voidOff(u8 copy_u8LedPort, u8 copy_u8LedPin, u8 copy_u8LedConnectionType)
+{
+	switch(copy_u8LedConnectionType)
     12ae:	44 23       	and	r20, r20
     12b0:	19 f0       	breq	.+6      	; 0x12b8 <LED_voidOff+0xa>
     12b2:	41 30       	cpi	r20, 0x01	; 1
     12b4:	29 f0       	breq	.+10     	; 0x12c0 <LED_voidOff+0x12>
     12b6:	08 95       	ret
+	{
+		case LED_FORWARD_CONNECTION:
+		DIO_voidSetPinValue(copy_u8LedPort, copy_u8LedPin, DIO_PIN_LOW);
     12b8:	40 e0       	ldi	r20, 0x00	; 0
     12ba:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
+		break;
     12be:	08 95       	ret
+			
+		case LED_REVERSE_CONNECTION:
+		DIO_voidSetPinValue(copy_u8LedPort, copy_u8LedPin, DIO_PIN_HIGH);
     12c0:	41 e0       	ldi	r20, 0x01	; 1
     12c2:	0e 94 3e 0a 	call	0x147c	; 0x147c <DIO_voidSetPinValue>
     12c6:	08 95       	ret
 
 000012c8 <SRV_voidInit>:
+#include "TMR1PWM_interface.h"
+
+
+u8 global_u8LastAngle = 90;
+void SRV_voidInit(void)
+{
     12c8:	0f 93       	push	r16
+	DIO_voidSetPinDirection(DIO_PORTD, DIO_PIN5, DIO_PIN_OUTPUT);
     12ca:	41 e0       	ldi	r20, 0x01	; 1
     12cc:	65 e0       	ldi	r22, 0x05	; 5
     12ce:	83 e0       	ldi	r24, 0x03	; 3
     12d0:	0e 94 cd 09 	call	0x139a	; 0x139a <DIO_voidSetPinDirection>
+	TMR1PWM_voidInit();
     12d4:	0e 94 a3 0b 	call	0x1746	; 0x1746 <TMR1PWM_voidInit>
+	TMR1PWM_voidGenerate(50, 7.5, _64FROM_PRESCALER);
     12d8:	03 e0       	ldi	r16, 0x03	; 3
     12da:	20 e0       	ldi	r18, 0x00	; 0
     12dc:	30 e0       	ldi	r19, 0x00	; 0
@@ -2405,18 +2678,26 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     12e6:	80 e0       	ldi	r24, 0x00	; 0
     12e8:	90 e0       	ldi	r25, 0x00	; 0
     12ea:	0e 94 b6 0b 	call	0x176c	; 0x176c <TMR1PWM_voidGenerate>
+	global_u8LastAngle = 90;
     12ee:	8a e5       	ldi	r24, 0x5A	; 90
     12f0:	80 93 6a 00 	sts	0x006A, r24	; 0x80006a <global_u8LastAngle>
+}
     12f4:	0f 91       	pop	r16
     12f6:	08 95       	ret
 
 000012f8 <SRV_voidOn>:
+void SRV_voidOn(u8 copy_u8Angle)
+{
     12f8:	0f 93       	push	r16
     12fa:	cf 93       	push	r28
+    //if (copy_u8Angle > 180) return;
+    if (copy_u8Angle == global_u8LastAngle) return;
     12fc:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <global_u8LastAngle>
     1300:	98 17       	cp	r25, r24
     1302:	21 f1       	breq	.+72     	; 0x134c <SRV_voidOn+0x54>
     1304:	c8 2f       	mov	r28, r24
+
+    f32 local_f32Duty = 5.0f + ((float)copy_u8Angle / 180.0f) * 5.0f;
     1306:	68 2f       	mov	r22, r24
     1308:	70 e0       	ldi	r23, 0x00	; 0
     130a:	80 e0       	ldi	r24, 0x00	; 0
@@ -2439,21 +2720,33 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1332:	0e 94 70 0f 	call	0x1ee0	; 0x1ee0 <__addsf3>
     1336:	9b 01       	movw	r18, r22
     1338:	ac 01       	movw	r20, r24
+
+    TMR1PWM_voidGenerate(50, local_f32Duty, _64FROM_PRESCALER);
     133a:	03 e0       	ldi	r16, 0x03	; 3
     133c:	62 e3       	ldi	r22, 0x32	; 50
     133e:	70 e0       	ldi	r23, 0x00	; 0
     1340:	80 e0       	ldi	r24, 0x00	; 0
     1342:	90 e0       	ldi	r25, 0x00	; 0
     1344:	0e 94 b6 0b 	call	0x176c	; 0x176c <TMR1PWM_voidGenerate>
+    global_u8LastAngle = copy_u8Angle;
     1348:	c0 93 6a 00 	sts	0x006A, r28	; 0x80006a <global_u8LastAngle>
+}
     134c:	cf 91       	pop	r28
     134e:	0f 91       	pop	r16
     1350:	08 95       	ret
 
 00001352 <ADC_voidInit>:
+
+// APIs ProtoTypes
+void ADC_voidInit(ADC_reference_t copy_tRefVolt)
+{
+		/* Clear reference selection bits (bit 6 and 7) */
+		ADMUX_REG &= 0b00111111;
     1352:	97 b1       	in	r25, 0x07	; 7
     1354:	9f 73       	andi	r25, 0x3F	; 63
     1356:	97 b9       	out	0x07, r25	; 7
+		/* Set reference selection bits */
+		ADMUX_REG |= (copy_tRefVolt << 6);
     1358:	27 b1       	in	r18, 0x07	; 7
     135a:	30 e4       	ldi	r19, 0x40	; 64
     135c:	83 9f       	mul	r24, r19
@@ -2461,36 +2754,55 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1360:	11 24       	eor	r1, r1
     1362:	82 2b       	or	r24, r18
     1364:	87 b9       	out	0x07, r24	; 7
+		/* Enable ADC and set prescaler to 128 */
+		ADCSRA_REG = 0b10000111;
     1366:	87 e8       	ldi	r24, 0x87	; 135
     1368:	86 b9       	out	0x06, r24	; 6
     136a:	08 95       	ret
 
 0000136c <ADC_voidGetDigitalValue>:
+}
+
+void ADC_voidGetDigitalValue(ADC_channelId_t copy_tChannelId, u16* pu16DigitalValue )
+{
+	if((copy_tChannelId < 32) && (pu16DigitalValue != NULL))
     136c:	80 32       	cpi	r24, 0x20	; 32
     136e:	a0 f4       	brcc	.+40     	; 0x1398 <ADC_voidGetDigitalValue+0x2c>
     1370:	61 15       	cp	r22, r1
     1372:	71 05       	cpc	r23, r1
     1374:	89 f0       	breq	.+34     	; 0x1398 <ADC_voidGetDigitalValue+0x2c>
+	{
+		ADMUX_REG = (ADMUX_REG & 0b11100000) | copy_tChannelId;
     1376:	97 b1       	in	r25, 0x07	; 7
     1378:	90 7e       	andi	r25, 0xE0	; 224
     137a:	89 2b       	or	r24, r25
     137c:	87 b9       	out	0x07, r24	; 7
+		SET_BIT(ADCSRA_REG, 6);
     137e:	86 b1       	in	r24, 0x06	; 6
     1380:	80 64       	ori	r24, 0x40	; 64
     1382:	86 b9       	out	0x06, r24	; 6
+		while(!GET_BIT(ADCSRA_REG, 4));
     1384:	34 9b       	sbis	0x06, 4	; 6
     1386:	fe cf       	rjmp	.-4      	; 0x1384 <ADC_voidGetDigitalValue+0x18>
+		*pu16DigitalValue = ADCDATA_REG;
     1388:	84 b1       	in	r24, 0x04	; 4
     138a:	95 b1       	in	r25, 0x05	; 5
     138c:	fb 01       	movw	r30, r22
     138e:	91 83       	std	Z+1, r25	; 0x01
     1390:	80 83       	st	Z, r24
+		CLR_BIT(ADCSRA_REG, 4);
     1392:	86 b1       	in	r24, 0x06	; 6
     1394:	8f 7e       	andi	r24, 0xEF	; 239
     1396:	86 b9       	out	0x06, r24	; 6
     1398:	08 95       	ret
 
 0000139a <DIO_voidSetPinDirection>:
+		case DIO_PORTC: local_u8PinValue = GET_BIT(PINC_REG, copy_u8PinId); break;
+		case DIO_PORTD: local_u8PinValue = GET_BIT(PIND_REG, copy_u8PinId); break;
+		default: local_u8PinValue = 0; break;
+	}
+	return local_u8PinValue;
+}
     139a:	44 23       	and	r20, r20
     139c:	19 f0       	breq	.+6      	; 0x13a4 <DIO_voidSetPinDirection+0xa>
     139e:	41 30       	cpi	r20, 0x01	; 1
@@ -2721,6 +3033,11 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     155c:	08 95       	ret
 
 0000155e <DIO_voidGetPinValue>:
+
+void DIO_voidGetPinValue(u8 copy_u8PortId, u8 copy_u8PinId,  u8*pu8PinValue)
+{
+	// bool local_tErrorState = TRUE;
+	if ((copy_u8PortId <= 3 ) && (copy_u8PinId <= 7) && (pu8PinValue != NULL))
     155e:	84 30       	cpi	r24, 0x04	; 4
     1560:	c0 f5       	brcc	.+112    	; 0x15d2 <DIO_voidGetPinValue+0x74>
     1562:	68 30       	cpi	r22, 0x08	; 8
@@ -2728,6 +3045,8 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1566:	41 15       	cp	r20, r1
     1568:	51 05       	cpc	r21, r1
     156a:	99 f1       	breq	.+102    	; 0x15d2 <DIO_voidGetPinValue+0x74>
+	{
+		switch(copy_u8PortId)
     156c:	81 30       	cpi	r24, 0x01	; 1
     156e:	89 f0       	breq	.+34     	; 0x1592 <DIO_voidGetPinValue+0x34>
     1570:	28 f0       	brcs	.+10     	; 0x157c <DIO_voidGetPinValue+0x1e>
@@ -2736,6 +3055,8 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1576:	83 30       	cpi	r24, 0x03	; 3
     1578:	11 f1       	breq	.+68     	; 0x15be <DIO_voidGetPinValue+0x60>
     157a:	08 95       	ret
+		{
+			case DIO_PORTA: *pu8PinValue = GET_BIT(PINA_REG, copy_u8PinId); break;
     157c:	89 b3       	in	r24, 0x19	; 25
     157e:	90 e0       	ldi	r25, 0x00	; 0
     1580:	02 c0       	rjmp	.+4      	; 0x1586 <DIO_voidGetPinValue+0x28>
@@ -2747,6 +3068,7 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     158c:	fa 01       	movw	r30, r20
     158e:	80 83       	st	Z, r24
     1590:	08 95       	ret
+			case DIO_PORTB: *pu8PinValue = GET_BIT(PINB_REG, copy_u8PinId); break;
     1592:	86 b3       	in	r24, 0x16	; 22
     1594:	90 e0       	ldi	r25, 0x00	; 0
     1596:	02 c0       	rjmp	.+4      	; 0x159c <DIO_voidGetPinValue+0x3e>
@@ -2758,6 +3080,7 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     15a2:	fa 01       	movw	r30, r20
     15a4:	80 83       	st	Z, r24
     15a6:	08 95       	ret
+			case DIO_PORTC: *pu8PinValue = GET_BIT(PINC_REG, copy_u8PinId); break;
     15a8:	83 b3       	in	r24, 0x13	; 19
     15aa:	90 e0       	ldi	r25, 0x00	; 0
     15ac:	02 c0       	rjmp	.+4      	; 0x15b2 <DIO_voidGetPinValue+0x54>
@@ -2769,6 +3092,7 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     15b8:	fa 01       	movw	r30, r20
     15ba:	80 83       	st	Z, r24
     15bc:	08 95       	ret
+			case DIO_PORTD: *pu8PinValue = GET_BIT(PIND_REG, copy_u8PinId); break;
     15be:	80 b3       	in	r24, 0x10	; 16
     15c0:	90 e0       	ldi	r25, 0x00	; 0
     15c2:	02 c0       	rjmp	.+4      	; 0x15c8 <DIO_voidGetPinValue+0x6a>
@@ -2782,20 +3106,42 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     15d2:	08 95       	ret
 
 000015d4 <EEPROM_voidWriteByte>:
+{
+	TWI_voidInitMaster();
+}
+
+void EEPROM_voidWriteByte(u16 copy_u16WordAdd, u8 copy_u8Data)
+{
     15d4:	1f 93       	push	r17
     15d6:	cf 93       	push	r28
     15d8:	df 93       	push	r29
     15da:	d8 2f       	mov	r29, r24
     15dc:	c6 2f       	mov	r28, r22
+	u8 local_u8BaseAdd = 0b01010000 | (copy_u16WordAdd >> 8);
     15de:	19 2f       	mov	r17, r25
     15e0:	10 65       	ori	r17, 0x50	; 80
+	
+	//Start Condition
+	TWI_voidSendStartCond();
     15e2:	0e 94 5d 0c 	call	0x18ba	; 0x18ba <TWI_voidSendStartCond>
+	
+	//Slave Address + Write
+	TWI_voidSendSlaveAddW(local_u8BaseAdd);
     15e6:	81 2f       	mov	r24, r17
     15e8:	0e 94 80 0c 	call	0x1900	; 0x1900 <TWI_voidSendSlaveAddW>
+	
+	//Send Low Address Byte
+	TWI_voidTxMasterByte((u8)copy_u16WordAdd);
     15ec:	8d 2f       	mov	r24, r29
     15ee:	0e 94 a7 0c 	call	0x194e	; 0x194e <TWI_voidTxMasterByte>
+	
+	//Send Data Byte
+	TWI_voidTxMasterByte(copy_u8Data);
     15f2:	8c 2f       	mov	r24, r28
     15f4:	0e 94 a7 0c 	call	0x194e	; 0x194e <TWI_voidTxMasterByte>
+	
+	//Stop Condition
+	TWI_voidSendStopCond();
     15f8:	0e 94 79 0c 	call	0x18f2	; 0x18f2 <TWI_voidSendStopCond>
 	#else
 		//round up by default
@@ -2809,31 +3155,59 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1602:	f1 f7       	brne	.-4      	; 0x1600 <EEPROM_voidWriteByte+0x2c>
     1604:	00 c0       	rjmp	.+0      	; 0x1606 <EEPROM_voidWriteByte+0x32>
     1606:	00 00       	nop
+	
+	_delay_ms(5);
+}
     1608:	df 91       	pop	r29
     160a:	cf 91       	pop	r28
     160c:	1f 91       	pop	r17
     160e:	08 95       	ret
 
 00001610 <EEPROM_voidReadByte>:
+
+
+void EEPROM_voidReadByte(u16 copy_u16WordAdd, u8* copy_pu8Data)
+{
     1610:	0f 93       	push	r16
     1612:	1f 93       	push	r17
     1614:	cf 93       	push	r28
     1616:	df 93       	push	r29
+	if (copy_pu8Data != NULL)
     1618:	61 15       	cp	r22, r1
     161a:	71 05       	cpc	r23, r1
     161c:	d1 f0       	breq	.+52     	; 0x1652 <EEPROM_voidReadByte+0x42>
     161e:	8b 01       	movw	r16, r22
     1620:	d8 2f       	mov	r29, r24
+	{
+		u8 local_u8BaseAdd = 0b01010000 | (copy_u16WordAdd >> 8);
     1622:	c9 2f       	mov	r28, r25
     1624:	c0 65       	ori	r28, 0x50	; 80
+		
+		//Start Condition
+		TWI_voidSendStartCond();
     1626:	0e 94 5d 0c 	call	0x18ba	; 0x18ba <TWI_voidSendStartCond>
+		
+		//Slave Address + Write
+		TWI_voidSendSlaveAddW(local_u8BaseAdd);
     162a:	8c 2f       	mov	r24, r28
     162c:	0e 94 80 0c 	call	0x1900	; 0x1900 <TWI_voidSendSlaveAddW>
+		
+		//Send Low Address Byte
+		TWI_voidTxMasterByte((u8)copy_u16WordAdd);
     1630:	8d 2f       	mov	r24, r29
     1632:	0e 94 a7 0c 	call	0x194e	; 0x194e <TWI_voidTxMasterByte>
+		
+		//Repeated Start Condition
+		TWI_voidSendRepStartCond();
     1636:	0e 94 6b 0c 	call	0x18d6	; 0x18d6 <TWI_voidSendRepStartCond>
+		
+		//Slave Address + Read
+		TWI_voidSendSlaveAddR(local_u8BaseAdd);
     163a:	8c 2f       	mov	r24, r28
     163c:	0e 94 92 0c 	call	0x1924	; 0x1924 <TWI_voidSendSlaveAddR>
+		
+		//Read Data Byte (STOP CONDITION INSIDE)
+		TWI_voidRxMasterByteNACK(copy_pu8Data);
     1640:	c8 01       	movw	r24, r16
     1642:	0e 94 b3 0c 	call	0x1966	; 0x1966 <TWI_voidRxMasterByteNACK>
     1646:	8f e1       	ldi	r24, 0x1F	; 31
@@ -2842,6 +3216,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     164c:	f1 f7       	brne	.-4      	; 0x164a <EEPROM_voidReadByte+0x3a>
     164e:	00 c0       	rjmp	.+0      	; 0x1650 <EEPROM_voidReadByte+0x40>
     1650:	00 00       	nop
+	}
+	else
+	{
+		//return Error State
+	}
+}
     1652:	df 91       	pop	r29
     1654:	cf 91       	pop	r28
     1656:	1f 91       	pop	r17
@@ -2849,6 +3229,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     165a:	08 95       	ret
 
 0000165c <__vector_1>:
+
+void EXTI_voidSetCallbackINT1(void(*pToFunctionToCB)(void))
+{
+	if(pToFunctionToCB != NULL)
+	{
+		PRV_pToFunctionCB_INT1 = pToFunctionToCB;
     165c:	1f 92       	push	r1
     165e:	0f 92       	push	r0
     1660:	0f b6       	in	r0, 0x3f	; 63
@@ -2890,6 +3276,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     16ac:	18 95       	reti
 
 000016ae <__vector_2>:
+}
+
+
+void __vector_2 (void) __attribute__((signal));
+void __vector_2 (void)
+{
     16ae:	1f 92       	push	r1
     16b0:	0f 92       	push	r0
     16b2:	0f b6       	in	r0, 0x3f	; 63
@@ -2907,11 +3299,19 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     16ca:	bf 93       	push	r27
     16cc:	ef 93       	push	r30
     16ce:	ff 93       	push	r31
+	if(PRV_pToFunctionCB_INT1 != NULL)
     16d0:	e0 91 48 05 	lds	r30, 0x0548	; 0x800548 <PRV_pToFunctionCB_INT1>
     16d4:	f0 91 49 05 	lds	r31, 0x0549	; 0x800549 <PRV_pToFunctionCB_INT1+0x1>
     16d8:	30 97       	sbiw	r30, 0x00	; 0
     16da:	09 f0       	breq	.+2      	; 0x16de <__vector_2+0x30>
+	{
+		PRV_pToFunctionCB_INT1();
     16dc:	09 95       	icall
+	}
+	else
+	{
+		// return error state
+	}
     16de:	ff 91       	pop	r31
     16e0:	ef 91       	pop	r30
     16e2:	bf 91       	pop	r27
@@ -2931,23 +3331,47 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     16fe:	18 95       	reti
 
 00001700 <TMR0PWM_voidInit>:
+
+void TMR0PWM_voidInit()
+{
+	// Select PWM mode
+	#if TMR0PWM_MODE == TMR0PWM_FAST_PWM
+		SET_BIT(TCCR0_REG, 3);
     1700:	83 b7       	in	r24, 0x33	; 51
     1702:	88 60       	ori	r24, 0x08	; 8
     1704:	83 bf       	out	0x33, r24	; 51
+		SET_BIT(TCCR0_REG, 6);
     1706:	83 b7       	in	r24, 0x33	; 51
     1708:	80 64       	ori	r24, 0x40	; 64
     170a:	83 bf       	out	0x33, r24	; 51
+	// select fast PWM mode mode
+	#if TMR0PWM_FAST_PWM_MODE == TMR0PWM_FAST_PWM_NON_INVERTING
+		SET_BIT(TCCR0_REG, 5);
+		CLR_BIT(TCCR0_REG, 4);
+	#elif TMR0PWM_FAST_PWM_MODE == TMR0PWM_FAST_PWM_INVERTING
+		SET_BIT(TCCR0_REG, 5);
     170c:	83 b7       	in	r24, 0x33	; 51
     170e:	80 62       	ori	r24, 0x20	; 32
     1710:	83 bf       	out	0x33, r24	; 51
+		SET_BIT(TCCR0_REG, 4);
     1712:	83 b7       	in	r24, 0x33	; 51
     1714:	80 61       	ori	r24, 0x10	; 16
     1716:	83 bf       	out	0x33, r24	; 51
     1718:	08 95       	ret
 
 0000171a <TMR0PWM_voidGenerate>:
+	#endif
+}
+
+void TMR0PWM_voidGenerate(u8 copy_u8DutyRatio,u8 copy_u8prescaler)
+{
     171a:	cf 93       	push	r28
     171c:	c6 2f       	mov	r28, r22
+	// setting duty ratio
+	#if TMR0PWM_FAST_PWM_MODE == TMR0PWM_FAST_PWM_NON_INVERTING
+		OCR0_REG = ((u32)copy_u8DutyRatio * 255) / 100;
+	#elif TMR0PWM_FAST_PWM_MODE == TMR0PWM_FAST_PWM_INVERTING
+		OCR0_REG = 255 - (((u32)copy_u8DutyRatio * 255) / 100);
     171e:	28 2f       	mov	r18, r24
     1720:	30 e0       	ldi	r19, 0x00	; 0
     1722:	af ef       	ldi	r26, 0xFF	; 255
@@ -2960,35 +3384,56 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1732:	0e 94 78 11 	call	0x22f0	; 0x22f0 <__udivmodsi4>
     1736:	20 95       	com	r18
     1738:	2c bf       	out	0x3c, r18	; 60
+	#endif 
+	// setting prescaler value5
+	TCCR0_REG = ((TCCR0_REG & 0b11111000) | copy_u8prescaler);
     173a:	83 b7       	in	r24, 0x33	; 51
     173c:	88 7f       	andi	r24, 0xF8	; 248
     173e:	c8 2b       	or	r28, r24
     1740:	c3 bf       	out	0x33, r28	; 51
+}
     1742:	cf 91       	pop	r28
     1744:	08 95       	ret
 
 00001746 <TMR1PWM_voidInit>:
+
+
+void TMR1PWM_voidInit(void)
+{
+	// fast PWM mode
+	SET_BIT(TCCR1A_REG, 1);
     1746:	8f b5       	in	r24, 0x2f	; 47
     1748:	82 60       	ori	r24, 0x02	; 2
     174a:	8f bd       	out	0x2f, r24	; 47
+	CLR_BIT(TCCR1A_REG, 0);
     174c:	8f b5       	in	r24, 0x2f	; 47
     174e:	8e 7f       	andi	r24, 0xFE	; 254
     1750:	8f bd       	out	0x2f, r24	; 47
+	SET_BIT(TCCR1B_REG, 4);
     1752:	8e b5       	in	r24, 0x2e	; 46
     1754:	80 61       	ori	r24, 0x10	; 16
     1756:	8e bd       	out	0x2e, r24	; 46
+	SET_BIT(TCCR1B_REG, 3);
     1758:	8e b5       	in	r24, 0x2e	; 46
     175a:	88 60       	ori	r24, 0x08	; 8
     175c:	8e bd       	out	0x2e, r24	; 46
+
+	// non-inverting mode
+	SET_BIT(TCCR1A_REG, 7);
     175e:	8f b5       	in	r24, 0x2f	; 47
     1760:	80 68       	ori	r24, 0x80	; 128
     1762:	8f bd       	out	0x2f, r24	; 47
+	CLR_BIT(TCCR1A_REG, 6);
     1764:	8f b5       	in	r24, 0x2f	; 47
     1766:	8f 7b       	andi	r24, 0xBF	; 191
     1768:	8f bd       	out	0x2f, r24	; 47
     176a:	08 95       	ret
 
 0000176c <TMR1PWM_voidGenerate>:
+}
+
+void TMR1PWM_voidGenerate(u32 copy_u32Frequency, f32 copy_u8DutyRatio, u8 copy_u8prescaler)
+{
     176c:	8f 92       	push	r8
     176e:	9f 92       	push	r9
     1770:	af 92       	push	r10
@@ -3002,6 +3447,8 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1780:	5c 01       	movw	r10, r24
     1782:	69 01       	movw	r12, r18
     1784:	7a 01       	movw	r14, r20
+
+	ICR1_REG = ((1000000UL / copy_u32Frequency) / 4) - 1;
     1786:	60 e9       	ldi	r22, 0x90	; 144
     1788:	70 ed       	ldi	r23, 0xD0	; 208
     178a:	83 e0       	ldi	r24, 0x03	; 3
@@ -3013,6 +3460,9 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1798:	31 09       	sbc	r19, r1
     179a:	37 bd       	out	0x27, r19	; 39
     179c:	26 bd       	out	0x26, r18	; 38
+
+
+	OCR1A_REG = ((copy_u8DutyRatio * (ICR1_REG + 1)) / 100) - 1;
     179e:	66 b5       	in	r22, 0x26	; 38
     17a0:	77 b5       	in	r23, 0x27	; 39
     17a2:	6f 5f       	subi	r22, 0xFF	; 255
@@ -3036,10 +3486,14 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     17ce:	0e 94 4e 10 	call	0x209c	; 0x209c <__fixunssfsi>
     17d2:	7b bd       	out	0x2b, r23	; 43
     17d4:	6a bd       	out	0x2a, r22	; 42
+
+	// start
+	TCCR1B_REG = (TCCR1B_REG & 0b11111000) | copy_u8prescaler;
     17d6:	8e b5       	in	r24, 0x2e	; 46
     17d8:	88 7f       	andi	r24, 0xF8	; 248
     17da:	08 2b       	or	r16, r24
     17dc:	0e bd       	out	0x2e, r16	; 46
+}
     17de:	0f 91       	pop	r16
     17e0:	ff 90       	pop	r15
     17e2:	ef 90       	pop	r14
@@ -3052,6 +3506,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     17f0:	08 95       	ret
 
 000017f2 <__vector_11>:
+
+
+
+void __vector_11 (void) __attribute__((signal));
+void __vector_11 (void)
+{
     17f2:	1f 92       	push	r1
     17f4:	0f 92       	push	r0
     17f6:	0f b6       	in	r0, 0x3f	; 63
@@ -3069,11 +3529,20 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     180e:	bf 93       	push	r27
     1810:	ef 93       	push	r30
     1812:	ff 93       	push	r31
+	if(PRV_pToFunctionCB_TMR0 != NULL)
     1814:	e0 91 4c 05 	lds	r30, 0x054C	; 0x80054c <PRV_pToFunctionCB_TMR0>
     1818:	f0 91 4d 05 	lds	r31, 0x054D	; 0x80054d <PRV_pToFunctionCB_TMR0+0x1>
     181c:	30 97       	sbiw	r30, 0x00	; 0
     181e:	09 f0       	breq	.+2      	; 0x1822 <__vector_11+0x30>
+	{
+		PRV_pToFunctionCB_TMR0();
     1820:	09 95       	icall
+	}
+	else
+	{
+		// return error state
+	}
+}
     1822:	ff 91       	pop	r31
     1824:	ef 91       	pop	r30
     1826:	bf 91       	pop	r27
@@ -3093,6 +3562,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1842:	18 95       	reti
 
 00001844 <__vector_9>:
+}
+
+
+void __vector_9 (void) __attribute__((signal));
+void __vector_9 (void)
+{
     1844:	1f 92       	push	r1
     1846:	0f 92       	push	r0
     1848:	0f b6       	in	r0, 0x3f	; 63
@@ -3110,11 +3585,20 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1860:	bf 93       	push	r27
     1862:	ef 93       	push	r30
     1864:	ff 93       	push	r31
+	if(PRV_pToFunctionCB_TMR1 != NULL)
     1866:	e0 91 4e 05 	lds	r30, 0x054E	; 0x80054e <PRV_pToFunctionCB_TMR1>
     186a:	f0 91 4f 05 	lds	r31, 0x054F	; 0x80054f <PRV_pToFunctionCB_TMR1+0x1>
     186e:	30 97       	sbiw	r30, 0x00	; 0
     1870:	09 f0       	breq	.+2      	; 0x1874 <__vector_9+0x30>
+	{
+		PRV_pToFunctionCB_TMR1();
     1872:	09 95       	icall
+	}
+	else
+	{
+		// return error state
+	}
+}
     1874:	ff 91       	pop	r31
     1876:	ef 91       	pop	r30
     1878:	bf 91       	pop	r27
@@ -3134,6 +3618,12 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1894:	18 95       	reti
 
 00001896 <TWI_voidInitMaster>:
+		
+		//Pass Out Received Data
+		*copy_u8DataReceived = TWDR_REG;
+		
+		//Disable ACK
+		CLR_BIT(TWCR_REG, TWEA);
     1896:	8c e0       	ldi	r24, 0x0C	; 12
     1898:	80 b9       	out	0x00, r24	; 0
     189a:	81 b1       	in	r24, 0x01	; 1
@@ -3252,26 +3742,52 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1964:	08 95       	ret
 
 00001966 <TWI_voidRxMasterByteNACK>:
+	}
+}
+
+
+void TWI_voidRxMasterByteNACK(u8* copy_u8DataReceived)
+{
     1966:	9c 01       	movw	r18, r24
+	if (copy_u8DataReceived != NULL)
     1968:	89 2b       	or	r24, r25
     196a:	79 f0       	breq	.+30     	; 0x198a <TWI_voidRxMasterByteNACK+0x24>
+	{
+		//Clear Flag to start current job (write one to clear)
+		SET_BIT(TWCR_REG, TWINT);
     196c:	86 b7       	in	r24, 0x36	; 54
     196e:	80 68       	ori	r24, 0x80	; 128
     1970:	86 bf       	out	0x36, r24	; 54
+		
+		//Busy wait for flag
+		while(GET_BIT(TWCR_REG, TWINT) == 0);
     1972:	06 b6       	in	r0, 0x36	; 54
     1974:	07 fe       	sbrs	r0, 7
     1976:	fd cf       	rjmp	.-6      	; 0x1972 <TWI_voidRxMasterByteNACK+0xc>
+		//Check Status code
+		while(TWI_STATUS_VALUE != 0x58);
     1978:	91 b1       	in	r25, 0x01	; 1
     197a:	98 7f       	andi	r25, 0xF8	; 248
     197c:	98 35       	cpi	r25, 0x58	; 88
     197e:	e1 f7       	brne	.-8      	; 0x1978 <TWI_voidRxMasterByteNACK+0x12>
     1980:	f9 01       	movw	r30, r18
+		
+		//Pass Out Received Data
+		*copy_u8DataReceived = TWDR_REG;
     1982:	83 b1       	in	r24, 0x03	; 3
     1984:	80 83       	st	Z, r24
+		
+		TWI_voidSendStopCond();
     1986:	0e 94 79 0c 	call	0x18f2	; 0x18f2 <TWI_voidSendStopCond>
     198a:	08 95       	ret
 
 0000198c <UART_voidInit>:
+		UART_voidRxChar(&local_u8CurrentChar);
+		*(copy_u8ptrRxString  + local_u8Counter) = local_u8CurrentChar;
+		local_u8Counter++;
+	}
+	*(copy_u8ptrRxString  + local_u8Counter - 2) = '\0';
+}
     198c:	8b b1       	in	r24, 0x0b	; 11
     198e:	8d 7f       	andi	r24, 0xFD	; 253
     1990:	8b b9       	out	0x0b, r24	; 11
@@ -3318,25 +3834,42 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     19dc:	08 95       	ret
 
 000019de <UART_u8RecieveByteNonBlocking>:
+
+u8 UART_u8RecieveByteNonBlocking(u8* copy_u8ptrData)
+{
     19de:	fc 01       	movw	r30, r24
+    if(GET_BIT(UCSRA_REG, 7))
     19e0:	9b b1       	in	r25, 0x0b	; 11
     19e2:	89 2f       	mov	r24, r25
     19e4:	88 1f       	adc	r24, r24
     19e6:	88 27       	eor	r24, r24
     19e8:	88 1f       	adc	r24, r24
     19ea:	19 f0       	breq	.+6      	; 0x19f2 <UART_u8RecieveByteNonBlocking+0x14>
+    {
+        *copy_u8ptrData = UDR_REG;
     19ec:	8c b1       	in	r24, 0x0c	; 12
     19ee:	80 83       	st	Z, r24
+        return 1;
     19f0:	81 e0       	ldi	r24, 0x01	; 1
+    }
+    return 0;
     19f2:	08 95       	ret
 
 000019f4 <WDT_voidEnable>:
+
+
+
+void WDT_voidEnable(u8 copy_u8PrescaleValue)
+{
+	CLR_BIT(WDTCR_REG, 4);
     19f4:	91 b5       	in	r25, 0x21	; 33
     19f6:	9f 7e       	andi	r25, 0xEF	; 239
     19f8:	91 bd       	out	0x21, r25	; 33
+	SET_BIT(WDTCR_REG, 3);
     19fa:	91 b5       	in	r25, 0x21	; 33
     19fc:	98 60       	ori	r25, 0x08	; 8
     19fe:	91 bd       	out	0x21, r25	; 33
+	WDTCR_REG = (WDTCR_REG & 0b11111000) | copy_u8PrescaleValue;
     1a00:	91 b5       	in	r25, 0x21	; 33
     1a02:	98 7f       	andi	r25, 0xF8	; 248
     1a04:	89 2b       	or	r24, r25
@@ -3344,9 +3877,14 @@ u8 Login_u8CheckID(u8 copy_u8ID)
     1a08:	08 95       	ret
 
 00001a0a <WDT_voidDisable>:
+}
+void WDT_voidDisable(void)
+{
+	WDTCR_REG = WDTCR_REG | 0b00011000;
     1a0a:	81 b5       	in	r24, 0x21	; 33
     1a0c:	88 61       	ori	r24, 0x18	; 24
     1a0e:	81 bd       	out	0x21, r24	; 33
+	WDTCR_REG = 0x00;
     1a10:	11 bc       	out	0x21, r1	; 33
     1a12:	08 95       	ret
 

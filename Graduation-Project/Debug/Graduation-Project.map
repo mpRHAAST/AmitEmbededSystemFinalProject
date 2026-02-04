@@ -120,7 +120,7 @@ Discarded input sections
                 0x00000000       0x28 HAL/SWITCH/SWITCH_program.o
  .debug_ranges  0x00000000       0x18 HAL/SWITCH/SWITCH_program.o
  .debug_line    0x00000000       0xf3 HAL/SWITCH/SWITCH_program.o
- .debug_str     0x00000000      0x24d HAL/SWITCH/SWITCH_program.o
+ .debug_str     0x00000000      0x25b HAL/SWITCH/SWITCH_program.o
  .comment       0x00000000       0x31 HAL/SWITCH/SWITCH_program.o
  .debug_frame   0x00000000       0x5c HAL/SWITCH/SWITCH_program.o
  .text          0x00000000        0x0 MCAL/ADC/ADC_program.o
@@ -182,7 +182,7 @@ Discarded input sections
                 0x00000000       0x28 MCAL/GI/GI_program.o
  .debug_ranges  0x00000000       0x18 MCAL/GI/GI_program.o
  .debug_line    0x00000000       0x79 MCAL/GI/GI_program.o
- .debug_str     0x00000000      0x1b9 MCAL/GI/GI_program.o
+ .debug_str     0x00000000      0x1c7 MCAL/GI/GI_program.o
  .comment       0x00000000       0x31 MCAL/GI/GI_program.o
  .debug_frame   0x00000000       0x34 MCAL/GI/GI_program.o
  .text          0x00000000        0x0 MCAL/PWM/TMR0PWM_program.o
@@ -209,7 +209,7 @@ Discarded input sections
                 0x00000000       0x28 MCAL/SPI/SPI_program.o
  .debug_ranges  0x00000000       0x18 MCAL/SPI/SPI_program.o
  .debug_line    0x00000000       0xf8 MCAL/SPI/SPI_program.o
- .debug_str     0x00000000      0x258 MCAL/SPI/SPI_program.o
+ .debug_str     0x00000000      0x266 MCAL/SPI/SPI_program.o
  .comment       0x00000000       0x31 MCAL/SPI/SPI_program.o
  .debug_frame   0x00000000       0x48 MCAL/SPI/SPI_program.o
  .text          0x00000000        0x0 MCAL/SWICU/SWICU_program.o
@@ -234,7 +234,7 @@ Discarded input sections
                 0x00000000       0x40 MCAL/SWICU/SWICU_program.o
  .debug_ranges  0x00000000       0x30 MCAL/SWICU/SWICU_program.o
  .debug_line    0x00000000      0x1e9 MCAL/SWICU/SWICU_program.o
- .debug_str     0x00000000      0x3be MCAL/SWICU/SWICU_program.o
+ .debug_str     0x00000000      0x3cc MCAL/SWICU/SWICU_program.o
  .comment       0x00000000       0x31 MCAL/SWICU/SWICU_program.o
  .debug_frame   0x00000000       0x8c MCAL/SWICU/SWICU_program.o
  COMMON         0x00000000       0x14 MCAL/SWICU/SWICU_program.o
@@ -1263,53 +1263,53 @@ END GROUP
  .debug_frame   0x00000c68       0x34 MCAL/WDT/WDT_program.o
  .debug_frame   0x00000c9c       0x8c main.o
 
-.debug_str      0x00000000     0x19bf
+.debug_str      0x00000000     0x1956
  *(.debug_str)
  .debug_str     0x00000000      0x196 C:/Program Files (x86)/Atmel/Studio/7.0/Packs/atmel/ATmega_DFP/1.7.374/gcc/dev/atmega32/avr5/crtatmega32.o
- .debug_str     0x00000196      0x276 Application/AlarmManager/AlarmManager_program.o
-                                0x29d (size before relaxing)
- .debug_str     0x0000040c      0x3a6 Application/CommunicationHandler/CommHandler_program.o
-                                0x4b0 (size before relaxing)
- .debug_str     0x000007b2      0x1b9 Application/DeviceControl/DeviceControl_program.o
-                                0x360 (size before relaxing)
- .debug_str     0x0000096b      0x137 Application/Login/Login_program.o
-                                0x334 (size before relaxing)
- .debug_str     0x00000aa2      0x16e Application/TemperatureManager/TempManager_program.o
-                                0x2e1 (size before relaxing)
- .debug_str     0x00000c10       0xb8 HAL/DCM/DCM_program.o
-                                0x2ee (size before relaxing)
- .debug_str     0x00000cc8      0x119 HAL/KPD/KPD_program.o
-                                0x2bd (size before relaxing)
- .debug_str     0x00000de1      0x177 HAL/LCD/LCD_program.o
-                                0x3c5 (size before relaxing)
- .debug_str     0x00000f58       0x75 HAL/LED/LED_program.o
-                                0x227 (size before relaxing)
- .debug_str     0x00000fcd       0x8a HAL/SRV/SRV_program.o
-                                0x27f (size before relaxing)
- .debug_str     0x00001057       0x69 MCAL/ADC/ADC_program.o
-                                0x2b4 (size before relaxing)
- .debug_str     0x000010c0      0x164 MCAL/DIO/DIO_program.o
-                                0x35b (size before relaxing)
- .debug_str     0x00001224      0x16b MCAL/EEPROM/EEPROM_program.o
-                                0x39b (size before relaxing)
- .debug_str     0x0000138f      0x176 MCAL/EXTI/EXTI_program.o
-                                0x2d8 (size before relaxing)
- .debug_str     0x00001505       0x40 MCAL/PWM/TMR0PWM_program.o
-                                0x1d9 (size before relaxing)
- .debug_str     0x00001545       0x30 MCAL/PWM/TMR1PWM_program.o
-                                0x1eb (size before relaxing)
- .debug_str     0x00001575      0x100 MCAL/TMR0/TMR0_program.o
-                                0x283 (size before relaxing)
- .debug_str     0x00001675       0x74 MCAL/TMR1/TMR1_program.o
-                                0x20b (size before relaxing)
- .debug_str     0x000016e9       0x78 MCAL/TWI/TWI_program.o
-                                0x2a3 (size before relaxing)
- .debug_str     0x00001761       0x9c MCAL/UART/UART_program.o
-                                0x268 (size before relaxing)
- .debug_str     0x000017fd       0x2f MCAL/WDT/WDT_program.o
-                                0x1b0 (size before relaxing)
- .debug_str     0x0000182c      0x193 main.o
-                                0x534 (size before relaxing)
+ .debug_str     0x00000196      0x284 Application/AlarmManager/AlarmManager_program.o
+                                0x2ab (size before relaxing)
+ .debug_str     0x0000041a      0x32f Application/CommunicationHandler/CommHandler_program.o
+                                0x49f (size before relaxing)
+ .debug_str     0x00000749      0x1b9 Application/DeviceControl/DeviceControl_program.o
+                                0x34f (size before relaxing)
+ .debug_str     0x00000902      0x137 Application/Login/Login_program.o
+                                0x323 (size before relaxing)
+ .debug_str     0x00000a39      0x16e Application/TemperatureManager/TempManager_program.o
+                                0x2ef (size before relaxing)
+ .debug_str     0x00000ba7       0xb8 HAL/DCM/DCM_program.o
+                                0x2fc (size before relaxing)
+ .debug_str     0x00000c5f      0x119 HAL/KPD/KPD_program.o
+                                0x2cb (size before relaxing)
+ .debug_str     0x00000d78      0x177 HAL/LCD/LCD_program.o
+                                0x3d3 (size before relaxing)
+ .debug_str     0x00000eef       0x75 HAL/LED/LED_program.o
+                                0x235 (size before relaxing)
+ .debug_str     0x00000f64       0x8a HAL/SRV/SRV_program.o
+                                0x28d (size before relaxing)
+ .debug_str     0x00000fee       0x69 MCAL/ADC/ADC_program.o
+                                0x2c2 (size before relaxing)
+ .debug_str     0x00001057      0x164 MCAL/DIO/DIO_program.o
+                                0x369 (size before relaxing)
+ .debug_str     0x000011bb      0x16b MCAL/EEPROM/EEPROM_program.o
+                                0x3a9 (size before relaxing)
+ .debug_str     0x00001326      0x176 MCAL/EXTI/EXTI_program.o
+                                0x2e6 (size before relaxing)
+ .debug_str     0x0000149c       0x40 MCAL/PWM/TMR0PWM_program.o
+                                0x1e7 (size before relaxing)
+ .debug_str     0x000014dc       0x30 MCAL/PWM/TMR1PWM_program.o
+                                0x1f9 (size before relaxing)
+ .debug_str     0x0000150c      0x100 MCAL/TMR0/TMR0_program.o
+                                0x291 (size before relaxing)
+ .debug_str     0x0000160c       0x74 MCAL/TMR1/TMR1_program.o
+                                0x219 (size before relaxing)
+ .debug_str     0x00001680       0x78 MCAL/TWI/TWI_program.o
+                                0x2b1 (size before relaxing)
+ .debug_str     0x000016f8       0x9c MCAL/UART/UART_program.o
+                                0x276 (size before relaxing)
+ .debug_str     0x00001794       0x2f MCAL/WDT/WDT_program.o
+                                0x1be (size before relaxing)
+ .debug_str     0x000017c3      0x193 main.o
+                                0x523 (size before relaxing)
 
 .debug_loc      0x00000000     0x32af
  *(.debug_loc)
