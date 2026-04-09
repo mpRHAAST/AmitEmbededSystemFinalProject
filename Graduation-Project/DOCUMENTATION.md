@@ -25,7 +25,11 @@ This is an **embedded Smart Home System** that provides:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
+│  Entry Point                                                     │
+│  main.c  (init + loop only — no logic)                          │
+├─────────────────────────────────────────────────────────────────┤
 │  Application Layer                                               │
+│  AppManager | UIManager |                                        │
 │  Login | DeviceControl | TempManager | CommHandler | AlarmManager │
 ├─────────────────────────────────────────────────────────────────┤
 │  HAL (Hardware Abstraction Layer)                                │
@@ -38,7 +42,8 @@ This is an **embedded Smart Home System** that provides:
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- **Application:** business logic, login, device control, temperature, UART commands, alarm.
+- **Entry Point (`main.c`):** 26-line file — calls `App_voidInit()` once and `App_voidRun()` in a loop. No logic.
+- **Application:** `AppManager` (state machine, keypad dispatch), `UIManager` (LCD rendering), plus Login, DeviceControl, TempManager, CommHandler, AlarmManager.
 - **HAL:** drivers for LCD, keypad, LEDs, servo, DC motor (and switch if used).
 - **MCAL:** direct register-level drivers for GPIO, UART, I2C/TWI, EEPROM, ADC, timers, WDT.
 
@@ -48,12 +53,18 @@ This is an **embedded Smart Home System** that provides:
 
 ```
 Graduation-Project/
-├── main.c                          # Application entry, state machine, keypad/LCD flow
+├── main.c                          # Entry point only: App_voidInit() + loop{App_voidRun()}
 ├── Application/
+│   ├── AppManager/                 # State machine, keypad dispatch, background tasks
+│   │   ├── AppManager_interface.h
+│   │   └── AppManager_program.c
+│   ├── UIManager/                  # All LCD screen rendering functions
+│   │   ├── UIManager_interface.h
+│   │   └── UIManager_program.c
 │   ├── Login/                      # Authentication (EEPROM, admin/user roles)
 │   ├── DeviceControl/              # Lamps, dimmer, door, AC
 │   ├── TemperatureManager/         # LM35, thresholds, auto AC
-│   ├── CommunicationHandler/     # UART terminal, commands, permit/block
+│   ├── CommunicationHandler/       # UART terminal, commands, permit/block
 │   └── AlarmManager/               # Failed-login alarm, WDT reset
 ├── HAL/
 │   ├── LCD/                        # 4-bit HD44780 LCD
@@ -73,9 +84,14 @@ Graduation-Project/
 │   ├── WDT/                        # Watchdog (alarm reset)
 │   ├── EXTI/, GI/, SPI/, SWICU/    # Optional / future use
 │   └── ...
-└── Utils/
-    ├── STD_TYPES.h                 # u8, u16, u32, bool_t, NULL
-    └── BIT_MATH.h                  # SET_BIT, CLR_BIT, GET_BIT, TOG_BIT
+├── Utils/
+│   ├── STD_TYPES.h                 # u8, u16, u32, bool_t, NULL
+│   └── BIT_MATH.h                  # SET_BIT, CLR_BIT, GET_BIT, TOG_BIT
+└── System_Documentation/           # PlantUML diagrams and visual docs
+    ├── README.md
+    ├── architecture.puml
+    ├── state_machine.puml
+    └── login_sequence.puml
 ```
 
 ---
@@ -84,15 +100,10 @@ Graduation-Project/
 
 ### 4.1 Main (`main.c`)
 
-- **States:** `APP_STATE_IDLE`, `APP_STATE_WAIT_ID`, `APP_STATE_WAIT_PASS`, `APP_STATE_MAIN_MENU`, `APP_STATE_STATUS`, `APP_STATE_OPTIONS`, `APP_STATE_DIMMER_CTRL`.
-- **Startup:** Init LCD, KPD, Login, Device, Temp, Comm, Alarm; show "Smart Home System"; then "ID: " and wait for keypad ID.
-- **Loop:**
-  - **Background:** `Temp_voidManage()` (auto AC), `Comm_voidManage()` (UART parsing).
-  - **Status screen:** If state is STATUS, refresh temperature and AC status on LCD when values change.
-  - **Keypad:** Read key; according to state, handle ID input, 4-digit password, menu choices (1–Status, 2–Options, 3–Logout/Back), option navigation (4–left, 6–right), lamp on/off (2/3), dimmer submenu (2–Set then 2–6 for 0%/25%/50%/75%/100%).
-- **Permissions:** Dimmer and lamp actions from keypad check `Comm_u8IsKpdUserPermitted()`; if admin has blocked keypad user, show "Blocked By Admin".
-
-Helper functions: `DisplayMainMenu()`, `DisplayStatus()`, `DisplayOptions()`, `DisplayDimmerCtrl()`, `HandleKpdAction()`.
+- **Role:** Entry point only — 26 lines total.
+- **Responsibilities:** None beyond calling `App_voidInit()` once and `App_voidRun()` in an infinite loop.
+- **Contains NO:** state variables, display logic, keypad handling, hardware access, or business logic.
+- **Depends on:** `Application/AppManager/AppManager_interface.h` only.
 
 ---
 
@@ -211,13 +222,81 @@ Helper functions: `DisplayMainMenu()`, `DisplayStatus()`, `DisplayOptions()`, `D
 
 ---
 
+### 4.7 App Manager (`Application/AppManager`)
+
+**Purpose:** Owns the top-level application state machine and keypad input dispatch. This is the only module that knows about `AppState_t` and transitions between screens.
+
+**State Machine:**
+
+| State              | Description                                              |
+| ------------------ | -------------------------------------------------------- |
+| `APP_STATE_IDLE`   | Transient startup-only state                             |
+| `APP_STATE_WAIT_ID`   | Awaiting single keypad press for user ID              |
+| `APP_STATE_WAIT_PASS` | Collecting 4-digit password (masked as `*`)           |
+| `APP_STATE_MAIN_MENU` | Main menu: Status / Options / Logout                  |
+| `APP_STATE_STATUS`    | Live temperature and AC status screen                 |
+| `APP_STATE_OPTIONS`   | Device carousel (L1–L5, Dimmer)                       |
+| `APP_STATE_DIMMER_CTRL` | Dimmer brightness selection (0/25/50/75/100%)       |
+
+**Constants:**
+
+| Constant              | Value  | Purpose                          |
+| --------------------- | ------ | -------------------------------- |
+| `MAX_OPTIONS`         | 6      | Number of items in device list   |
+| `PASSWORD_LENGTH`     | 4      | Digits per password              |
+| `DEBOUNCE_MS`         | 250 ms | Keypad software debounce delay   |
+| `STARTUP_BANNER_MS`   | 500 ms | Welcome screen display time      |
+| `MSG_SHORT_MS`        | 500 ms | Duration for short flash messages|
+| `MSG_LONG_MS`         | 1000 ms| Duration for error flash messages|
+
+**API (`AppManager_interface.h`):**
+
+| Function           | Description                                                    |
+| ------------------ | -------------------------------------------------------------- |
+| `App_voidInit()`   | Init all HW and app modules, display banner, set WAIT_ID state |
+| `App_voidRun()`    | One iteration of: background tasks + status refresh + keypad   |
+
+**Private Handlers (static, not in interface):**
+
+| Handler                    | State handled           |
+| -------------------------- | ----------------------- |
+| `App_HandleWaitID(key)`    | `APP_STATE_WAIT_ID`     |
+| `App_HandleWaitPass(key)`  | `APP_STATE_WAIT_PASS`   |
+| `App_HandleMainMenu(key)`  | `APP_STATE_MAIN_MENU`   |
+| `App_HandleStatus(key)`    | `APP_STATE_STATUS`      |
+| `App_HandleOptions(key)`   | `APP_STATE_OPTIONS`     |
+| `App_HandleDimmerCtrl(key)`| `APP_STATE_DIMMER_CTRL` |
+
+---
+
+### 4.8 UI Manager (`Application/UIManager`)
+
+**Purpose:** Owns all LCD screen-rendering functions. The **only** Application-layer module (apart from `AlarmManager`'s single alarm output) that calls `LCD_*` HAL APIs. Provides a clean boundary so no other Application module ever formats strings or positions the cursor directly.
+
+**API (`UIManager_interface.h`):**
+
+| Function                                       | Description                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| `UI_voidDisplayMainMenu(void)`                  | Renders the 3-choice main menu                                   |
+| `UI_voidDisplayStatus(void)`                    | Full redraw of temp/AC status screen; caches values              |
+| `UI_voidRefreshStatus(void)`                    | In-place update of changed values only (no full clear)           |
+| `UI_voidDisplayOptions(u8 optionIdx)`           | Renders device carousel screen for given index                   |
+| `UI_voidDisplayDimmerCtrl(void)`                | Renders dimmer brightness selection screen                       |
+| `UI_voidShowMessage(const u8* msg, u16 delayMs)` | Clears LCD, shows message, blocks for `delayMs` milliseconds    |
+
+**Private State:**
+- `g_u16LastTemp` / `g_u8LastACState` — cached values enabling `UI_voidRefreshStatus()` to detect changes without a full redraw.
+
+---
+
 ## 5. HAL (Hardware Abstraction Layer)
 
 ### 5.1 LCD (`HAL/LCD`)
 
 - **Mode:** 4-bit (`LCD_MODE = 4`).
 - **Pins:** RS (Port B, Pin 1), E (Port B, Pin 2); D4–D7 (Port A, Pins 4–7).
-- **API:** `LCD_voidInit`, `LCD_voidDisplayChar`, `LCD_voidDisplayString`, `LCD_voidDisplayNumber`, `LCD_voidSendCommand`, `LCD_voidClear`, `LCD_voidShift`, `LCD_voidGoToStartPosition`, `LCD_voidGoToSpecificPosition(line, pos)`. Lines: `LCD_LINE_ONE`, `LCD_LINE_TWO`.
+- **API:** `LCD_voidInit`, `LCD_voidDisplayChar`, `LCD_voidDisplayString`, `LCD_voidDisplayNumber(u8 copy_u8Number)`, `LCD_voidSendCommand`, `LCD_voidClear`, `LCD_voidShift(direction)`, `LCD_voidGoToStartPosition`, `LCD_voidGoToSpecificPosition(line, pos)`. 
+- **Macros:** Lines: `LCD_LINE_ONE`, `LCD_LINE_TWO`. Shift Directions: `LCD_SHIFT_LEFT`, `LCD_SHIFT_RIGHT`.
 
 ### 5.2 Keypad (`HAL/KPD`)
 
@@ -238,7 +317,8 @@ Helper functions: `DisplayMainMenu()`, `DisplayStatus()`, `DisplayOptions()`, `D
 
 - **Channel A (AC):** IN1 (Port C Pin 3), IN2 (Port C Pin 4), ENA (Port C Pin 5). Direction: `DCM_CW`, `DCM_CCW`.
 - **Channel B:** IN3/IN4 (Port C Pins 5/6), ENB (Port D Pin 4) — configured but AC uses only channel A.
-- **API:** `DCM_voidInit(channel)`, `DCM_voidOn(direction, channel)`, `DCM_voidOff(channel)`; optional speed variants with PWM.
+- **API (Standard):** `DCM_voidInit(channel)`, `DCM_voidOn(direction, channel)`, `DCM_voidOff(channel)`.
+- **API (PWM Speed Control):** `DCM_voidInitWithCtrlSpeed(channel)`, `DCM_voidOnWithCtrlSpeed(direction, speed, channel)`, `DCM_voidOffWithCtrlSpeed(channel)`.
 
 ### 5.6 SWITCH (`HAL/SWITCH`)
 
@@ -273,8 +353,8 @@ Helper functions: `DisplayMainMenu()`, `DisplayStatus()`, `DisplayOptions()`, `D
 
 ### 6.6 PWM
 
-- **TMR0 PWM (`MCAL/PWM/TMR0PWM`):** Used for dimmer (OC0). Prescalers: `NO_CLK_SRC`, `NO_PRESCALING`, `_8FROM_PRESCALER`, `_64FROM_PRESCALER`, etc. **API:** `TMR0PWM_voidInit`, `TMR0PWM_voidGenerate(duty 0–255, prescaler)`, `TMR0PWM_voidStop`.
-- **TMR1 PWM (`MCAL/PWM/TMR1PWM`):** Used for servo. **API:** `TMR1PWM_voidInit`, `TMR1PWM_voidGenerate(freq, dutyPercent, prescaler)`, `TMR1PWM_voidStop`.
+- **TMR0 PWM (files `MCAL/PWM/TMR0PWM_*`):** Used for dimmer (OC0). Prescalers: `NO_CLK_SRC`, `NO_PRESCALING`, `_8FROM_PRESCALER`, `_64FROM_PRESCALER`, etc. **API:** `TMR0PWM_voidInit`, `TMR0PWM_voidGenerate(duty 0–255, prescaler)`, `TMR0PWM_voidStop`.
+- **TMR1 PWM (files `MCAL/PWM/TMR1PWM_*`):** Used for servo. **API:** `TMR1PWM_voidInit`, `TMR1PWM_voidGenerate(freq, dutyPercent, prescaler)`, `TMR1PWM_voidStop`.
 
 ### 6.7 WDT (`MCAL/WDT`)
 
@@ -328,7 +408,16 @@ Helper functions: `DisplayMainMenu()`, `DisplayStatus()`, `DisplayOptions()`, `D
 
 ## 12. Summary
 
-The project is a layered AVR application: **Application** (login, devices, temp, UART, alarm), **HAL** (LCD, KPD, LED, servo, DCM), **MCAL** (DIO, UART, TWI, EEPROM, ADC, PWM, WDT), and **Utils**. Two interfaces (keypad+LCD and UART) share the same device control and user database; admin can restrict keypad user via terminal; temperature drives AC automatically; failed logins trigger an alarm and WDT reset.
+The project is a **strictly layered AVR application** following modular embedded C architecture:
+
+- **Entry Point (`main.c`):** 26-line file that wires the system together. Contains zero business logic.
+- **AppManager:** Owns the 7-state FSM and all keypad dispatch. Every state transition lives in one isolated handler function.
+- **UIManager:** Owns all LCD rendering. No other Application module formats strings or positions the cursor — a clean rendering boundary.
+- **Domain Modules:** Login, DeviceControl, TempManager, CommHandler, AlarmManager each own one concern and expose a prefix-named API.
+- **HAL:** LCD, KPD, LED, Servo, DCM — hardware-level abstractions, no business logic.
+- **MCAL:** DIO, UART, TWI, EEPROM, ADC, PWM, WDT — direct register-level drivers.
+
+Two interfaces (keypad+LCD and UART terminal) share the same device control and user database. The admin can restrict the keypad user via terminal in real-time. Temperature drives AC automatically. Three consecutive failed logins trigger the alarm which enables the WDT for a full MCU reset.
 
 ---
 

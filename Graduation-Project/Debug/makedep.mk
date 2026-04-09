@@ -4,6 +4,8 @@
 
 Application\AlarmManager\AlarmManager_program.c
 
+Application\AppManager\AppManager_program.c
+
 Application\CommunicationHandler\CommHandler_program.c
 
 Application\DeviceControl\DeviceControl_program.c
@@ -11,6 +13,8 @@ Application\DeviceControl\DeviceControl_program.c
 Application\Login\Login_program.c
 
 Application\TemperatureManager\TempManager_program.c
+
+Application\UIManager\UIManager_program.c
 
 HAL\DCM\DCM_program.c
 

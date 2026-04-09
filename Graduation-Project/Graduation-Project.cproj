@@ -84,6 +84,8 @@
       <Value>../MCAL/TWI</Value>
       <Value>../MCAL/UART</Value>
       <Value>../MCAL/WDT</Value>
+      <Value>../Application/AppManager</Value>
+      <Value>../Application/UIManager</Value>
       <Value>../Utils</Value>
     </ListValues>
   </avrgcc.compiler.directories.IncludePaths>
@@ -147,6 +149,8 @@
       <Value>../MCAL/TWI</Value>
       <Value>../MCAL/UART</Value>
       <Value>../MCAL/WDT</Value>
+      <Value>../Application/AppManager</Value>
+      <Value>../Application/UIManager</Value>
       <Value>../Utils</Value>
     </ListValues>
   </avrgcc.compiler.directories.IncludePaths>
@@ -172,10 +176,12 @@
   <ItemGroup>
     <Folder Include="Application\" />
     <Folder Include="Application\AlarmManager\" />
+    <Folder Include="Application\AppManager\" />
     <Folder Include="Application\CommunicationHandler\" />
     <Folder Include="Application\DeviceControl\" />
     <Folder Include="Application\Login\" />
     <Folder Include="Application\TemperatureManager\" />
+    <Folder Include="Application\UIManager\" />
     <Folder Include="HAL\" />
     <Folder Include="HAL\DCM\" />
     <Folder Include="HAL\KPD\" />
@@ -197,11 +203,18 @@
     <Folder Include="MCAL\TWI\" />
     <Folder Include="MCAL\UART\" />
     <Folder Include="MCAL\WDT\" />
+    <Folder Include="System_Documentation\" />
     <Folder Include="Utils\" />
     <Compile Include="Application\AlarmManager\AlarmManager_interface.h">
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="Application\AlarmManager\AlarmManager_program.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="Application\AppManager\AppManager_interface.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="Application\AppManager\AppManager_program.c">
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="Application\CommunicationHandler\CommHandler_interface.h">
@@ -226,6 +239,12 @@
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="Application\TemperatureManager\TempManager_program.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="Application\UIManager\UIManager_interface.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="Application\UIManager\UIManager_program.c">
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="HAL\DCM\DCM_config.h">
@@ -435,6 +454,14 @@
     <Compile Include="main.c">
       <SubType>compile</SubType>
     </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DOCUMENTATION.md" />
+    <None Include="PROJECT_PRESENTATION_CONTEXT.md" />
+    <None Include="System_Documentation\README.md" />
+    <None Include="System_Documentation\architecture.puml" />
+    <None Include="System_Documentation\login_sequence.puml" />
+    <None Include="System_Documentation\state_machine.puml" />
   </ItemGroup>
   <Import Project="$(AVRSTUDIO_EXE_PATH)\\Vs\\Compiler.targets" />
 </Project>
